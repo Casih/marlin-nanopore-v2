@@ -109,6 +109,7 @@ tr.hl td { background: var(--warn-bg) }
 td.flagcell { white-space: normal }
 a { color: var(--accent) }
 .msg { color: var(--ink-2) }
+.noscript { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); border-radius: 6px; padding: 10px 14px; margin: 0 0 16px }
 @media (max-width: 560px) { .kpi { border-right: 0; border-bottom: 1px solid var(--line-2) } #q, #bcq { width: 100% } .controls label { width: 100% } .count { margin-left: 0 } }
 </style>
 
@@ -117,6 +118,7 @@ a { color: var(--accent) }
     <h1>__TITLE__</h1>
     <span class="sub" id="subtitle">Loading run data…</span>
   </header>
+  <noscript><p class="noscript">This page needs JavaScript and shows no data while scripts are blocked. In JupyterLab, click “Trust HTML” above the page. Otherwise download the file and open it in a browser.</p></noscript>
   <nav role="tablist">
     <button role="tab" id="tab-qc" aria-selected="true" data-tab="qc">QC</button>
     <button role="tab" id="tab-variants" aria-selected="false" data-tab="variants">Variants</button>

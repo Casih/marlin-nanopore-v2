@@ -27,6 +27,10 @@ pod5 (per flow cell) -> dorado -> length filter -> GraphAligner (barcode)
 -> barcode_variant_map.tsv + QC
 ```
 
+To see what a finished run looks like, download `examples/example_viewer.html` and open it in a
+browser. It is the [viewer](#viewer) of a simulated run: the reads are simulated, and the
+library is random DNA.
+
 Contents
 
 * [What is new in v2](#what-is-new-in-v2)
@@ -92,7 +96,7 @@ at the tag `v1.0` map onto the new ones.
 | none | `scripts/make_gfa.py`, `examples/example_plasmid.fasta` | writes the reference graph of a plasmid from a FASTA file; the example plasmid in that format |
 | none | `scripts/bit_usage.py`, `scripts/diagnose_inserts.py`, `scripts/diagnose_collisions.py`, `scripts/neighbour_leakage.py`, `scripts/neighbour_pairs.py` | diagnostics run by hand |
 | none | `test/`, `examples/example_library_design.csv` | simulated reads with a truth table, and an example library of random DNA to run them on |
-| none | `viewer/` | HTML viewer for a finished run, in one file |
+| none | `viewer/`, `examples/example_viewer.html` | HTML viewer for a finished run, in one file; the viewer of the simulated run of the test |
 
 To see the change as a git diff: `git diff v1.0 HEAD --stat`.
 
@@ -501,7 +505,9 @@ Everything lands in `test_sim/`:
 
 The test builds the viewer but does not open it. Open `test_sim/viewer.html` in a browser to
 check the page: the QC tab shows six `PASS` lines, and the Variants tab lists the 400 variants
-of the example library.
+of the example library. `examples/example_viewer.html` is a copy of this page. Pass 1 stops
+when the copy was not built from the current `viewer/viewer_template.html`. After a change of
+the template, copy `test_sim/viewer.html` over it.
 
 Snakemake also keeps its own records in `.snakemake/`, and the Snakefile creates an empty
 `logs_slurm/`. Git ignores both folders and `test_sim/`.
@@ -699,8 +705,15 @@ python viewer/build_viewer.py --final /path/to/out/final --library /path/to/libr
 compares the number of rows, the IDs and the sequence lengths with the run and stops when they
 differ. The file contains the library and every main and low depth barcode, so share it only
 with people who may see the library. `--qc-dir` adds every PNG of the folder, so give each run
-its own `QC_DIR` in the notebook. The script prints the size of the file. On a cluster, copy
-the file to your own computer to open it.
+its own `QC_DIR` in the notebook. The script prints the size of the file.
+
+`examples/example_viewer.html` is such a file, ready to try: the viewer of pass 1 of the
+[test](#3-test), with simulated reads and the example library. On GitHub, open the file and
+use the download button, because GitHub shows an HTML file as text.
+
+The page needs JavaScript. On a cluster, copy the file to your own computer and open it in a
+browser. JupyterLab opens an HTML file with scripts blocked: the page then shows a notice and
+no data until you click `Trust HTML` above it.
 
 ---------------------------------------------------------------------------------------------
 

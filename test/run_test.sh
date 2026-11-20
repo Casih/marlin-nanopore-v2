@@ -18,6 +18,8 @@
 # runs from bit 29 down to bit 0, and uses the example library. Each pass simulates reads, runs the
 # pipeline and compares the final tables with the truth. The script stops at the first step that
 # fails.
+# Pass 1 also builds the viewer and checks that examples/example_viewer.html, a copy of that page,
+# was built from the current viewer/viewer_template.html.
 # Pass 1 writes to test_sim/ (pipeline output in test_sim/out, viewer at test_sim/viewer.html),
 # pass 2 to test_sim/opposite/, pass 3 to test_sim/turned/, test/check_rules.py to test_sim/rules/
 # and test/check_make_gfa.py to test_sim/make_gfa/.
@@ -107,6 +109,21 @@ python test/simulate_reads.py "$GFA" "$LIB" "$SIM" 1500 8 11 0.05 0.08 0 - "$HAR
 run_pipeline "$SIM" "$LIB" false ""
 python viewer/build_viewer.py --final "$SIM/out/final" --library "$LIB" \
     --title "Example run (simulated)" -o "$SIM/viewer.html"
+# examples/example_viewer.html is a copy of this page. It must hold the text of the current viewer
+# template. The data are not compared, because calls can differ with the version of the aligner.
+python -c '
+import os, sys
+template, example, fresh = sys.argv[1:4]
+fix = f"Copy the page of this test over it: cp {fresh} {example}"
+if not os.path.isfile(example):
+    sys.exit(f"{example} is missing. {fix}")
+page, at = open(example, encoding="utf-8").read(), 0
+for part in open(template, encoding="utf-8").read().replace("__TITLE__", "__PAYLOAD__").split("__PAYLOAD__"):
+    at = page.find(part, at)
+    if at < 0:
+        sys.exit(f"{example} was not built from the current {template}. {fix}")
+    at += len(part)
+' viewer/viewer_template.html examples/example_viewer.html "$SIM/viewer.html"
 
 echo
 echo "=== Pass 2 of 3: library written on the opposite strand, first bases inside the SPACER3 flank ==="
