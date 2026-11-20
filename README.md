@@ -58,7 +58,7 @@ describes the code at the tag `v1.0`.
 | Workflow engine | Snakemake 5.26.1, `cluster:` string in the profile | Snakemake 9 or newer with the `cluster-generic` executor plugin |
 | Job graph | three checkpoints, so the graph is rebuilt while the workflow runs | no checkpoint: the chunks are listed when the workflow is parsed, so `snakemake -n` shows every job |
 | Failed jobs | the profile has no command that asks Slurm for the state of a job | `profiles/slurm/status.py` asks `sacct`, so a job that Slurm kills (time limit, memory) counts as failed and is tried once more |
-| Reference graph | copied to the output folder unchanged | `fix_gfa.py` writes a normalised copy (line endings, separators, upper case) and stops if `UPSTREAM`, a bit, `SPACER2` or `SPACER3` is missing |
+| Reference graph | one graph in the repository and no script that writes one; copied to the output folder unchanged | `make_gfa.py` writes the graph from a FASTA file of the plasmid; `fix_gfa.py` writes a normalised copy (line endings, separators, upper case) and stops if `UPSTREAM`, a bit, `SPACER2` or `SPACER3` is missing |
 | GraphAligner | `-x dbg -b 20 -C 1000`, one CPU per job | `-x vg --precise-clipping 0.75`, four threads; a read whose best alignment is under 70 % identity gets the status `low_identity` |
 | Barcode call | from the last alignment line of a read, if its path holds the first and the last segment of the graph; the bits are read in path order and are not counted | from the best alignment of a read (most bit segments, then most matching bases); every bit of the graph must appear exactly once |
 | Reads that fail | not recorded | every read that passes the length filter gets a row with a `status` (`ok`, `no_insert`, `no_alignment`, `low_identity`, `incomplete_barcode`, `mixed_orientation`); reads outside the length window are counted |
@@ -89,6 +89,7 @@ at the tag `v1.0` map onto the new ones.
 | `scripts/group_barcodes.py`, `scripts/aggregate_cigars.py`, `scripts/gather_data.py`, `scripts/merge_outputs.py`, and the medaka and minimap2 rule of the Snakefile | `scripts/score_shard.py`, `scripts/report.py` | scoring all reads of a barcode against the library replaces consensus building |
 | `Barcode_QC_and_Export.ipynb`, `QC_outputs/closest_match.npy` | `notebook/nanopore_QC_v2.ipynb` | rewritten; the files the notebook writes are not committed |
 | none | `scripts/common.py`, `scripts/fix_gfa.py` | shared helpers; graph check |
+| none | `scripts/make_gfa.py`, `examples/example_plasmid.fasta` | writes the reference graph of a plasmid from a FASTA file; the example plasmid in that format |
 | none | `scripts/bit_usage.py`, `scripts/diagnose_inserts.py`, `scripts/diagnose_collisions.py`, `scripts/neighbour_leakage.py`, `scripts/neighbour_pairs.py` | diagnostics run by hand |
 | none | `test/`, `examples/example_library_design.csv` | simulated reads with a truth table, and an example library of random DNA to run them on |
 | none | `viewer/` | HTML viewer for a finished run, in one file |
@@ -169,10 +170,10 @@ UPSTREAM  BIT0 ... BIT14  SPACER1  BIT15 ... BIT29  SPACER2  VARIANT  SPACER3
 
 | segment | what it is |
 |---|---|
-| `UPSTREAM` | plasmid backbone upstream of bit 0 |
+| `UPSTREAM` | plasmid backbone before the barcode (upstream of bit 0 in the example graph) |
 | `BIT<i>ON`, `BIT<i>OFF` | the two states of bit `i`; bits are numbered from 0 without a gap |
 | `SPACER1` | constant sequence between two bits (after bit 14 in the example graph) |
-| `SPACER2` | sequence between the last bit and the variant |
+| `SPACER2` | sequence between the barcode and the variant |
 | `VARIANT` | placeholder (`N`) at the position of the library variant |
 | `SPACER3` | sequence after the variant |
 
@@ -188,10 +189,71 @@ link from it. It prints a warning when the ON and the OFF segment of a bit do no
 links, because a read that needs a missing link is called with a wrong bit. In a Slurm run the
 warning is in `logs_slurm/`. The pipeline does not read the `VARIANT` placeholder by name: it
 finds the insert between the last `flank_len` bases of `SPACER2` and the first `flank_len` bases
-of `SPACER3`. To describe your own plasmid, copy `ref.gfa`, keep the segment names and replace
-the sequences. Write every sequence on one line and without blanks. For another number of bits,
-remove or add the two `S` lines of a bit together with its `L` lines. Two bits next to each
-other need four links, one for each pair of states.
+of `SPACER3`.
+
+**Graph of your own plasmid.** `scripts/make_gfa.py` writes the graph from a FASTA file of the
+plasmid:
+
+```bash
+python scripts/make_gfa.py my_plasmid.fasta my_ref.gfa
+```
+
+The FASTA file holds one sequence: one plasmid of your library as it is sequenced, from the
+first base after the cut to the last base before it. Write it like this:
+
+* **Bits:** every bit in the state that this plasmid has, as its ON or as its OFF sequence. Any
+  barcode will do. The script finds a bit as an exact copy of one of its two sequences and
+  writes both sequences to the graph.
+* **Variant:** exactly one single `N` at the place of the library variant. The variant may lie
+  on either side of the barcode, but not between two bits.
+* **Bases that differ between the plasmids** and that the pipeline does not read, such as a
+  UMI: two or more `N` in a row, as many as there are such bases. They may lie on either side
+  of the barcode too, and they stay in the segment in which they lie.
+* No other `N`, and no letter other than A, C, G, T and N.
+
+Lower case, lines of any length and CRLF line endings are accepted, and either strand may be
+given.
+
+| option | use |
+|---|---|
+| `--bits FILE` | The two sequences of every bit: a graph with the segments `BIT<i>ON` and `BIT<i>OFF`, or a FASTA file with sequences of these names. Without this option the script takes the 30 bits of `ref.gfa`. Every bit of the file must be in the plasmid, so a plasmid with fewer bits needs a file with its bits only. |
+| `--start POS` | For a FASTA that is a circular map and does not start where the plasmid is cut: the number of the first base after the cut, counted from 1 in the FASTA as written. The cut also decides on which side of the barcode the variant lies in the molecule, and with it the direction of the graph. |
+
+The pipeline expects the barcode before the variant, so the script writes the graph in that
+direction, whatever the strand of the FASTA:
+
+* **Variant on the side of the last bit.** The bits run from bit 0 upwards, as in `ref.gfa`.
+* **Variant on the side of bit 0.** The graph is written on the other strand. The bits run
+  from the last bit down to bit 0, and the `BIT` segments hold the reverse complement of the
+  sequences in the bit file. `UPSTREAM` is then the backbone beyond the last bit, and
+  `SPACER2` holds the bases between bit 0 and the variant.
+
+The pipeline reads the state of a bit from the name of its segment, so it reports every barcode
+with bit 0 first for both kinds of graph. Bases between two bits become `SPACER1`, and a second
+such place gets the name `SPACER1_2`.
+
+The script prints where every segment lies in the FASTA, so that you can compare the graph with
+your map. It also prints the order of the bits in the graph, the barcode of the plasmid, the
+length of the molecule without the variant (for `min_readlength` and `max_readlength`), the
+bases next to the variant, and which value of `insert_revcomp` belongs to a library that is
+written on the strand of the FASTA.
+
+The script stops with a message and writes nothing when a bit is missing or occurs twice, when
+the bits do not follow each other in the order of their numbers, when the plasmid has no single
+`N` or more than one, and when an `N` lies between two bits. The message gives the base numbers
+of the FASTA. For a missing bit it also gives the closest match, which shows a typing error in
+the map. The script prints a line that starts with `WARNING` and still writes the graph when
+an `N` lies within 40 bases of the variant, and when `UPSTREAM`, `SPACER2` or `SPACER3` is
+shorter than 40 nt, the default of `flank_len`.
+
+`examples/example_plasmid.fasta` is the plasmid of `ref.gfa` in this format: it carries the
+barcode `0101...01`, a run of 20 `N` before bit 0 and one `N` at the variant. The command
+above, run on this file, gives `ref.gfa` again.
+
+To change a graph by hand instead, keep the segment names and write every sequence on one line
+and without blanks. For another number of bits, remove or add the two `S` lines of a bit
+together with its `L` lines. Two bits next to each other need four links, one for each pair of
+states.
 
 **Library CSV**: one row per variant.
 
@@ -366,12 +428,20 @@ The test needs neither a GPU nor dorado and takes a few minutes on four cores
 (`CORES=8 bash test/run_test.sh` uses eight). It first checks `fix_gfa.py`: a copy of the graph
 with CRLF line endings, blanks between the fields and sequences in lower case must give the
 same normalised graph, and a graph without `UPSTREAM` must be refused. Then
-`test/check_rules.py` checks the merge rules of the barcode correction, the tiers and the flags
-on barcodes and reads written by hand, and ends with the line `RULES PASSED`. The simulated
-reads cannot show these rules at work: no two simulated barcodes are one bit apart, and no
-simulated barcode ends without a call. Then the test makes two passes. Each pass simulates
-reads of the plasmid in `ref.gfa`, runs the whole pipeline on them from FASTQ (every step
-except basecalling) and compares the final tables with the truth table of the simulation.
+`test/check_make_gfa.py` checks `scripts/make_gfa.py`. FASTA files of the example plasmid must
+give `ref.gfa` back: `examples/example_plasmid.fasta`, the plasmid with other barcodes, in
+another layout, on the opposite strand and as a circular map. The same segments with the
+variant on the side of bit 0 must give a graph on the other strand, and the path of a barcode
+through it must spell the plasmid with that barcode. A plasmid of another design must give
+graphs whose paths spell the molecules of all its barcodes, with the variant on either side.
+Files with a misplaced `N`, a missing bit or a repeated bit must be refused. The check ends
+with the line `MAKE_GFA PASSED`. Then `test/check_rules.py` checks the merge rules of the barcode
+correction, the tiers and the flags on barcodes and reads written by hand, and ends with the
+line `RULES PASSED`. The simulated reads cannot show these rules at work: no two simulated
+barcodes are one bit apart, and no simulated barcode ends without a call. Then the test makes
+three passes. Each pass simulates reads of a plasmid, runs the whole pipeline on them from
+FASTQ (every step except basecalling) and compares the final tables with the truth table of
+the simulation. Passes 1 and 2 use the plasmid in `ref.gfa`.
 
 1. **Library on the strand of the graph.** This pass uses
    `examples/example_library_design.csv` with the default orientation
@@ -382,9 +452,15 @@ except basecalling) and compares the final tables with the truth table of the si
 2. **Library on the opposite strand.** This pass writes a small library whose sequences are on
    the strand opposite to the graph and whose first bases lie inside the `SPACER3` flank. It
    runs with `insert_revcomp: true` and the matching `insert_prefix`.
+3. **Variant on the side of bit 0.** This pass puts the segments of `ref.gfa` together the
+   other way round: the single `N` of the variant, the bases up to bit 0 with a run of 12 `N`
+   in them, the 30 bits, and the bases after the last bit. `scripts/make_gfa.py` writes the
+   graph of this plasmid, which runs from bit 29 down to bit 0, and the pass runs the example
+   library on it. The barcodes of the final tables must equal the simulated ones, which are
+   written with bit 0 first.
 
 Each pass prints its comparison with the truth, which ends with the line `TEST PASSED`. The
-last line of the script is `Both passes passed.` followed by the output folders. A pass fails
+last line of the script is `All three passes passed.` followed by the output folders. A pass fails
 with `TEST FAILED: <reason>` when
 
 * no simulated barcode reaches the main tier
@@ -414,12 +490,14 @@ Everything lands in `test_sim/`:
 | path | content |
 |---|---|
 | `test_sim/graph_check/` | the graphs written by the check of `fix_gfa.py` |
+| `test_sim/make_gfa/` | the FASTA files and graphs of `test/check_make_gfa.py` |
 | `test_sim/rules/` | library, reads table and output of `test/check_rules.py` |
 | `test_sim/fastq/`, `test_sim/truth.tsv` | simulated reads and truth table of pass 1 |
 | `test_sim/config.yaml` | config of pass 1: a complete config for a run from FASTQ files, as `--configfile` needs it |
 | `test_sim/out/` | pipeline output of pass 1, with the final tables in `test_sim/out/final/` |
 | `test_sim/viewer.html` | viewer of pass 1, see [Viewer](#viewer) |
 | `test_sim/opposite/` | config, library, reads, truth table and pipeline output of pass 2 |
+| `test_sim/turned/` | plasmid FASTA, graph, config, reads, truth table and pipeline output of pass 3 |
 
 The test builds the viewer but does not open it. Open `test_sim/viewer.html` in a browser to
 check the page: the QC tab shows six `PASS` lines, and the Variants tab lists the 400 variants
@@ -428,8 +506,8 @@ of the example library.
 Snakemake also keeps its own records in `.snakemake/`, and the Snakefile creates an empty
 `logs_slurm/`. Git ignores both folders and `test_sim/`.
 
-The settings of both passes are in `test/run_test.sh`, and the error model is described at the
-top of `test/simulate_reads.py`. Both passes use the algorithm settings of
+The settings of the passes are in `test/run_test.sh`, and the error model is described at the
+top of `test/simulate_reads.py`. All passes use the algorithm settings of
 `test/config.test.yaml`, which are the values of `config.yaml` with fewer threads and fewer
 scoring jobs.
 
@@ -439,16 +517,19 @@ barcodes. When the library has variants with another variant within 3 edits, the
 barcodes carry such variants, and the comparison reports them on a line of their own
 (`of these hard`). The simulator looks for such variants in a library of up to 5,000 variants.
 For a larger library, write the row numbers of such variants (counted from 0, one per line) to
-`test/hard_variants.txt`. Pass 1 uses this file when it exists, and pass 2 never reads it. A
+`test/hard_variants.txt`. Pass 1 uses this file when it exists, and the other passes never
+read it. A
 library with rows that repeat a sequence can end with `TEST FAILED`: a barcode of such a row is
 called as either of the rows and is flagged. So can a library with very many near duplicates,
 when more than 10 % of its barcodes are flagged although their calls are right.
-`GFA=my_ref.gfa` replaces the graph. The simulator expects the layout of the example graph (30
-bits, `SPACER1` after bit 14). The test keeps the read length window of 4,400 to 5,000 nt, so
-the graph plus the variant must fit into it: with the example graph (4,683 nt) a variant of
-more than 317 nt does not. Reads outside the window are discarded, and the pass fails when
-fewer than 90 % of the simulated reads are scored. `SIM=folder` writes to another folder than
-`test_sim/`.
+`GFA=my_ref.gfa` replaces the graph in passes 1 and 2 and in the check of `fix_gfa.py`. Pass 3
+and the check of `make_gfa.py` always use `ref.gfa`. The simulator follows the links of the
+graph from `UPSTREAM` to `SPACER2`, so the graph needs 30 bits, which may run from bit 0
+upwards or from bit 29 down to bit 0. The test keeps the read length window of 4,400 to
+5,000 nt, so the graph plus the variant must fit into it: with the example graph (4,683 nt) a
+variant of more than 317 nt does not. Reads outside the window are discarded, and the pass
+fails when fewer than 90 % of the simulated reads are scored. `SIM=folder` writes to another
+folder than `test_sim/`.
 
 ## 4. Run
 

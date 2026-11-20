@@ -16,8 +16,12 @@ as dorado writes them) and out_dir/truth.tsv with one row per barcode:
                      from the second variant with a probability of 0.4. There is none when fewer than
                      two variants have a barcode.
 
-Every molecule is UPSTREAM, the 30 bits with SPACER1 after bit 14, SPACER2, the variant, SPACER3.
-Every N of UPSTREAM is replaced by a random base, drawn for every read.
+Every molecule follows the graph from UPSTREAM to SPACER2 and takes one segment of every bit on the
+way, then holds the variant and SPACER3. The graph needs 30 bits (BIT0 to BIT29). They may run from
+bit 0 upwards, as in ref.gfa, or from bit 29 down to bit 0, as in a graph that scripts/make_gfa.py
+writes for a plasmid with the variant on the side of bit 0, and segments may lie between them. The
+barcode of the truth table has bit 0 first in both cases.
+Every N of a segment is replaced by a random base, drawn for every read.
 Error model: substitutions, deletions and insertions at random positions, at a rate of 1 to 8 % that
 is drawn for each read; more deletions inside homopolymer runs; reads of either strand; up to 29 nt
 missing at each end; junk reads (8 % of the number of plasmid reads) that are random sequence or
@@ -42,6 +46,7 @@ column hard is False.
 import gzip
 import os
 import random
+import re
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
@@ -70,15 +75,37 @@ if hard_path and not os.path.isfile(hard_path):
 rng = random.Random(seed)
 
 segs = load_gfa_segments(gfa)
+after = {}  # segment -> the segments it is linked to
 with open(gfa, encoding="utf-8-sig") as fh:
-    links ={(f[1], f[3]) for f in map(str.split, fh) if len(f) > 3 and f[0] == "L"}
-# construct() builds this layout and no other
-layout = ["UPSTREAM", "SPACER1", "SPACER2", "SPACER3"] + [f"BIT{i}{s}" for i in range(30) for s in ("ON", "OFF")]
-absent = [name for name in layout if name not in segs]
-if absent or bit_names(segs) != list(range(30)) or not {("BIT14ON", "SPACER1"), ("SPACER1", "BIT15ON")} <= links:
-    sys.exit(f"{gfa} does not have the layout that this script simulates: UPSTREAM, 30 bits (BIT0 to BIT29) "
-             "with SPACER1 after bit 14, SPACER2, the variant, SPACER3"
-             + (f". Missing segments: {', '.join(absent)}" if absent else ""))
+    for f in map(str.split, fh):
+        if len(f) > 3 and f[0] == "L":
+            after.setdefault(f[1], set()).add(f[3])
+# `way` is the way of a molecule from UPSTREAM to SPACER2: the number of a bit where the graph offers
+# the two segments of a bit, and the name of the segment where it offers a single one
+BIT = re.compile(r"BIT(\d+)(ON|OFF)")
+absent = [name for name in ("UPSTREAM", "SPACER2", "SPACER3") if name not in segs]
+problem = f"missing segments: {', '.join(absent)}" if absent else ""
+if not problem and bit_names(segs) != list(range(30)):
+    problem = f"it has the bits {bit_names(segs)}"
+way, name = [], "UPSTREAM"
+while not problem and name != "SPACER2":
+    options = sorted(after.get(name, ()))
+    numbers = {m.group(1) for m in map(BIT.fullmatch, options) if m}
+    if len(options) == 2 and len(numbers) == 1:
+        way.append(int(numbers.pop()))
+        name = f"BIT{way[-1]}ON"
+    elif len(options) == 1 and not numbers and options[0] in segs:
+        name = options[0]
+        way.append(name)
+    else:
+        problem = f"the segments after {name} are {options}"
+    if len(way) > len(segs):
+        problem = "its links form a circle"
+if not problem and sorted(x for x in way if isinstance(x, int)) != list(range(30)):
+    problem = "a molecule does not pass every bit once on the way from UPSTREAM to SPACER2"
+if problem:
+    sys.exit(f"{gfa} does not have a layout that this script simulates: UPSTREAM, 30 bits (BIT0 to BIT29) in "
+             f"rising or in falling order, SPACER2, the variant, SPACER3 ({problem})")
 try:
     _, lib, _ = read_library(lib_csv)
 except ValueError as err:  # read_library names the file and what is wrong with it
@@ -103,14 +130,17 @@ if insert_prefix and not insert_revcomp and not segs["SPACER2"].endswith(insert_
 inserts = [on_graph_strand(s) for s in lib]
 
 
+def random_n(seq):
+    """The sequence of a segment with a random base in place of every N."""
+    return "".join(rng.choice("ACGT") if c == "N" else c for c in seq)
+
+
 def construct(bits, insert):
-    upstream = "".join(rng.choice("ACGT") if c == "N" else c for c in segs["UPSTREAM"])
-    parts = [upstream]
-    for i, b in enumerate(bits):
-        parts.append(segs[f"BIT{i}{'ON' if b == '1' else 'OFF'}"])
-        if i == 14:
-            parts.append(segs["SPACER1"])
-    parts += [segs["SPACER2"], insert, segs["SPACER3"]]
+    parts = [random_n(segs["UPSTREAM"])]
+    for step in way:  # the state of a bit is looked up by the number of the bit
+        parts.append(segs[f"BIT{step}{'ON' if bits[step] == '1' else 'OFF'}"] if isinstance(step, int)
+                     else random_n(segs[step]))
+    parts += [insert, random_n(segs["SPACER3"])]
     return "".join(parts)
 
 

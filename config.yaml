@@ -10,7 +10,7 @@
 # ---------------------------------------------------------------------------------------------
 
 out_dir: /path/to/out            # output folder: the intermediate and final files of the run go below it
-gfa: /path/to/ref.gfa            # reference graph of the plasmid
+gfa: /path/to/ref.gfa            # reference graph of the plasmid (scripts/make_gfa.py writes one)
 library: /path/to/library.csv    # one row per variant: column 'sequence' (DNA), optional 'variant_id'
 
 # One entry per flow cell. Give pod5_dir (basecall with dorado) or fastq_dir (reuse existing

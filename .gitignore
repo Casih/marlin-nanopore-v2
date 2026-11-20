@@ -247,8 +247,9 @@ dmypy.json
 .pyre/
 
 # marlin-nanopore v2: files written by the test, a run, the viewer and the notebook.
-# The example library and the viewer template are kept.
+# The example library, the example plasmid and the viewer template are kept.
 !examples/example_library_design.csv
+!examples/example_plasmid.fasta
 test_sim/
 logs_slurm/
 notebook/QC_outputs/

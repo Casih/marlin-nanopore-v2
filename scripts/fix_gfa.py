@@ -7,7 +7,7 @@ lower case. The copy has LF line endings, one TAB between fields, sequences in u
 no empty lines. It keeps only the first six fields of an L line.
 
 The graph must have
-  * the segment UPSTREAM (plasmid backbone upstream of bit 0)
+  * the segment UPSTREAM (plasmid backbone before the barcode)
   * the segments BIT<i>ON and BIT<i>OFF for every bit i, counted from 0 without a gap
   * the segments SPACER2 and SPACER3 (the insert is cut out of a read between the end of SPACER2
     and the start of SPACER3)
@@ -31,7 +31,7 @@ from common import bit_names
 
 # segments the pipeline finds by name, besides the bits
 REQUIRED = {
-    "UPSTREAM": "plasmid backbone upstream of bit 0",
+    "UPSTREAM": "plasmid backbone before the barcode",
     "SPACER2": "sequence before the variant",
     "SPACER3": "sequence after the variant",
 }

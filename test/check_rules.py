@@ -2,7 +2,7 @@
 
 usage: check_rules.py work_dir
 
-The two passes of the test cannot show these rules at work. Their barcodes are random, so no two of
+The passes of the test cannot show these rules at work. Their barcodes are random, so no two of
 them are one bit apart, and every merge joins a read with a wrong bit to its own barcode. Every
 simulated read carries a variant of the library between intact flanks, so no barcode ends without a
 call, and three of the flags are set on a few barcodes or on none.
