@@ -1,3 +1,0 @@
-snakemake --profile ./profiles/slurm --snakefile lDE26_Sequencing.smk /home/de64/scratch/de64/2023-03-10_lDE26_Nanopore_TestRun/output.tsv
-
-snakemake --profile ./profiles/slurm --snakefile lDE26_Sequencing_Test.smk /home/de64/scratch/de64/2023-03-10_lDE26_Nanopore_TestRun/output.tsv

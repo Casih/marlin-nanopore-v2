@@ -1,0 +1,483 @@
+<title>__TITLE__</title>
+<style>
+/* Layout: one working column. A header with two tabs; QC is a scroll of checks, tables and
+   small charts; Variants is a filterable table with the selected variant's barcodes below it. */
+:root {
+  --bg: #f7f8f8; --panel: #ffffff; --ink: #14181b; --ink-2: #4a545b; --ink-3: #7a858c;
+  --line: #dde2e5; --line-2: #eceff1; --accent: #2a78d6; --accent-soft: #e4eefb;
+  --bar: #2a78d6; --bar-soft: #c9dcf5; --bit-on: #14181b; --bit-off: #dfe4e7;
+  --good: #1a7f4b; --good-bg: #e3f4ea; --warn: #9a5b00; --warn-bg: #fdf0d5; --bad: #b3261e; --bad-bg: #fbe5e3;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121517; --panel: #1b1f22; --ink: #eceff1; --ink-2: #b4bdc3; --ink-3: #88939a;
+  --line: #2f363b; --line-2: #252b2f; --accent: #5a9cec; --accent-soft: #1d3046;
+  --bar: #3987e5; --bar-soft: #27405f; --bit-on: #eceff1; --bit-off: #343c42;
+  --good: #5fcf94; --good-bg: #173326; --warn: #f0b95a; --warn-bg: #3a2c10; --bad: #f08a83; --bad-bg: #3d1c1a;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121517; --panel: #1b1f22; --ink: #eceff1; --ink-2: #b4bdc3; --ink-3: #88939a;
+  --line: #2f363b; --line-2: #252b2f; --accent: #5a9cec; --accent-soft: #1d3046;
+  --bar: #3987e5; --bar-soft: #27405f; --bit-on: #eceff1; --bit-off: #343c42;
+  --good: #5fcf94; --good-bg: #173326; --warn: #f0b95a; --warn-bg: #3a2c10; --bad: #f08a83; --bad-bg: #3d1c1a;
+  color-scheme: dark }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans) }
+.wrap { max-width: 1320px; margin: 0 auto; padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin-bottom: 14px }
+h1 { font-size: 22px; margin: 0; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance }
+.sub { color: var(--ink-2) }
+h2 { font-size: 15px; margin: 0 0 10px; font-weight: 650 }
+.note { color: var(--ink-2); margin: -4px 0 10px; max-width: 70ch }
+nav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px }
+nav button { font: inherit; font-weight: 600; color: var(--ink-2); background: none; border: 0;
+  border-bottom: 2px solid transparent; padding: 8px 12px; cursor: pointer; margin-bottom: -1px }
+nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent) }
+button:focus-visible, input:focus-visible, select:focus-visible, tr:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+section { display: flex; flex-direction: column; gap: 18px }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; min-width: 0 }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px }
+.kpi { padding: 12px 16px; border-right: 1px solid var(--line-2); min-width: 0 }
+.kpi:last-child { border-right: 0 }
+.kpi b { display: block; font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em }
+.kpi span { color: var(--ink-2); font-size: 12.5px }
+.kpi small { display: block; color: var(--ink-3); font-size: 12px }
+.scroll { overflow-x: auto }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line-2); white-space: nowrap }
+th { font-size: 12px; font-weight: 600; color: var(--ink-2); border-bottom-color: var(--line) }
+td.r, th.r { text-align: right }
+tbody tr:last-child td { border-bottom: 0 }
+.barcell { min-width: 140px; width: 30% }
+.barcell i { display: block; height: 10px; border-radius: 0 3px 3px 0; background: var(--bar); min-width: 1px }
+.barcell i.loss { background: var(--bar-soft) }
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px }
+.checks li { display: flex; gap: 10px; align-items: baseline }
+.pill { display: inline-block; font-size: 11.5px; font-weight: 650; padding: 1px 8px; border-radius: 10px; white-space: nowrap }
+.pill.pass { color: var(--good); background: var(--good-bg) }
+.pill.check { color: var(--warn); background: var(--warn-bg) }
+.pill.flag { color: var(--warn); background: var(--warn-bg); font-weight: 600; margin-right: 4px }
+.pill.bad { color: var(--bad); background: var(--bad-bg) }
+.pill.tier { color: var(--ink-2); background: var(--line-2); font-weight: 600 }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible }
+.chart text { font: 11px var(--sans); fill: var(--ink-2) }
+.chart .axis { stroke: var(--line); stroke-width: 1 }
+.chart .gridl { stroke: var(--line-2); stroke-width: 1 }
+.chart .ref { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 4 3 }
+.chart rect.b { fill: var(--bar) }
+.chart rect.b.out { fill: var(--warn) }
+.chart rect.hit { fill: transparent }
+.chart rect.hit:hover + rect.b, .chart g:hover > rect.b { opacity: .75 }
+.cap { color: var(--ink-3); font-size: 12px; margin-top: 6px }
+#tip { position: fixed; z-index: 20; pointer-events: none; background: var(--ink); color: var(--bg);
+  font-size: 12px; padding: 4px 8px; border-radius: 4px; white-space: nowrap }
+figure { margin: 0 }
+figure img { max-width: 100%; height: auto; border: 1px solid var(--line-2); border-radius: 4px; background: #fff }
+figcaption { color: var(--ink-3); font-size: 12px; margin-top: 4px; font-family: var(--mono) }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end }
+.controls label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-2); min-width: 0 }
+input, select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 5px; padding: 6px 9px; max-width: 100% }
+#q { width: 300px } #bcq { width: 290px; font-family: var(--mono); font-size: 12.5px }
+.count { color: var(--ink-2); margin-left: auto; align-self: center }
+th.sort { cursor: pointer; user-select: none }
+th.sort[aria-sort="ascending"]::after { content: " ▲"; font-size: 9px }
+th.sort[aria-sort="descending"]::after { content: " ▼"; font-size: 9px }
+#vt tbody tr { cursor: pointer }
+#vt tbody tr:hover td { background: var(--line-2) }
+#vt tbody tr.sel td { background: var(--accent-soft) }
+.mono { font-family: var(--mono); font-size: 12.5px }
+td.seqcell { max-width: 300px; overflow: hidden; text-overflow: ellipsis }
+.zero { color: var(--bad); font-weight: 650 }
+.pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; color: var(--ink-2) }
+.btn { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; cursor: pointer }
+.btn:disabled { color: var(--ink-3); cursor: default }
+.seq { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; background: var(--bg);
+  border: 1px solid var(--line-2); border-radius: 4px; padding: 8px 10px; margin: 0 }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; margin: 0 }
+dt { color: var(--ink-2) } dd { margin: 0; overflow-wrap: anywhere; min-width: 0 }
+.dhead { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-bottom: 10px }
+.dhead h2 { margin: 0 }
+.stack { display: flex; flex-direction: column; gap: 12px }
+.bits { display: inline-block; width: 180px; height: 12px; border-radius: 2px; vertical-align: middle }
+tr.hl td { background: var(--warn-bg) }
+td.flagcell { white-space: normal }
+a { color: var(--accent) }
+.msg { color: var(--ink-2) }
+@media (max-width: 560px) { .kpi { border-right: 0; border-bottom: 1px solid var(--line-2) } #q, #bcq { width: 100% } .controls label { width: 100% } .count { margin-left: 0 } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>__TITLE__</h1>
+    <span class="sub" id="subtitle">Loading run data…</span>
+  </header>
+  <nav role="tablist">
+    <button role="tab" id="tab-qc" aria-selected="true" data-tab="qc">QC</button>
+    <button role="tab" id="tab-variants" aria-selected="false" data-tab="variants">Variants</button>
+  </nav>
+
+  <section id="view-qc">
+    <div class="kpis" id="kpis"></div>
+    <div class="panel"><h2>Checks</h2><ul class="checks" id="checks"></ul></div>
+    <div class="panel">
+      <h2>Read funnel</h2>
+      <p class="note">Where reads are lost between basecalling and a usable barcode. Bars show all flow cells together, as a share of basecalled reads.</p>
+      <div class="scroll"><table id="funnel"></table></div>
+    </div>
+    <div class="grid">
+      <div class="panel"><h2>Barcodes by tier</h2><div class="scroll"><table id="tiers"></table></div></div>
+      <div class="panel"><h2>Flags among main tier barcodes</h2><div class="scroll"><table id="flagsT"></table></div></div>
+      <div class="panel"><h2>Barcode correction</h2><div class="scroll"><table id="corr"></table></div></div>
+    </div>
+    <div class="grid">
+      <div class="panel chart"><h2>Bit usage</h2><div id="c-bits"></div><div class="cap">Share of main tier barcodes with each bit ON. Dashed line at 0.5; bars outside 0.42 to 0.58 are marked.</div></div>
+      <div class="panel chart"><h2>Barcodes per library variant</h2><div id="c-bpv"></div><div class="cap">Every barcode with a variant call (main and low depth, flagged or not). The 0 bar is the variants not seen.</div></div>
+      <div class="panel chart"><h2>Reads per barcode</h2><div id="c-reads"></div><div class="cap">All corrected barcodes, log scale.</div></div>
+      <div class="panel chart"><h2>Purity</h2><div id="c-pur"></div><div class="cap">Main tier, log scale. Each bar starts at the value shown and spans 0.05. Real collisions sit near 0.5.</div></div>
+      <div class="panel chart"><h2>Insert length minus library length</h2><div id="c-off"></div><div class="cap">Main tier, nucleotides, log scale. Should centre on 0.</div></div>
+    </div>
+    <div class="panel" id="figs" hidden><h2>Figures</h2><div class="stack" id="figlist"></div></div>
+  </section>
+
+  <section id="view-variants" hidden>
+    <div class="panel">
+      <div class="controls">
+        <label for="q">Search ID, sequence or any library column
+          <input id="q" type="search" placeholder="e.g. var0152 or ACGTTG" autocomplete="off"></label>
+        <label for="filt">Show
+          <select id="filt">
+            <option value="all">All variants</option>
+            <option value="seen">Seen (any barcode)</option>
+            <option value="covered">With an unflagged barcode</option>
+            <option value="dropout">No unflagged barcode</option>
+            <option value="none">No barcode at all</option>
+            <option value="single">Only one unflagged barcode</option>
+            <option value="flagged">With flagged barcodes</option>
+          </select></label>
+        <label for="bcq">Find a barcode
+          <input id="bcq" type="search" placeholder="one digit, 0 or 1, per bit" autocomplete="off"></label>
+        <span class="count" id="count"></span>
+      </div>
+      <p class="msg" id="bcmsg" hidden></p>
+    </div>
+    <div class="panel">
+      <div class="scroll"><table id="vt">
+        <thead><tr>
+          <th class="sort" data-k="idx">ID</th><th class="sort" data-k="seq">Sequence</th>
+          <th class="sort r" data-k="len" title="Length of the library sequence in nucleotides">nt</th><th class="sort r" data-k="tot" title="Every barcode called to this variant: unflagged + flagged + low depth">All barcodes</th>
+          <th class="sort r" data-k="clean" title="Main tier (enough reads) and no flag: the most trustworthy calls">Unflagged</th>
+          <th class="sort r" data-k="flag" title="Main tier, but carrying at least one flag">Flagged</th><th class="sort r" data-k="low" title="Fewer scored reads than min_reads">Low depth</th>
+          <th class="sort r" data-k="reads">Reads</th><th class="sort r" data-k="pur" title="Median purity of the main tier barcodes, flagged ones included">Median purity</th>
+        </tr></thead><tbody></tbody></table></div>
+      <div class="pager"><span id="pageinfo"></span>
+        <button class="btn" id="prev">Previous</button><button class="btn" id="next">Next</button></div>
+    </div>
+    <div class="panel" id="detail"><p class="msg">Select a variant to see its barcodes.</p></div>
+  </section>
+</div>
+<div id="tip" hidden></div>
+
+<script id="payload" type="application/octet-stream">__PAYLOAD__</script>
+<script>
+(function () {
+"use strict";
+var $ = function (id) { return document.getElementById(id); };
+var fmt = function (n) { return Number(n).toLocaleString("en-US"); };
+var pct = function (a, b, d) { return b ? (100 * a / b).toFixed(d == null ? 1 : d) + " %" : "n/a"; };
+var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+var D, V, NB, bcIndex, PAGE = 50, SEQ_SHOW = 32;
+var state = { q: "", filt: "all", sort: "idx", dir: 1, page: 0, rows: [], sel: -1, hl: -1 };
+
+function load() {
+  var b64 = $("payload").textContent.trim();
+  var bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (typeof DecompressionStream === "undefined") throw new Error("This browser is too old to unpack the data. Use a current Chrome, Firefox, Edge or Safari.");
+  var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).text().then(JSON.parse);
+}
+
+/* ---------- per variant aggregates (barcodes arrive sorted by variant) ---------- */
+function aggregate() {
+  var n = D.lib.id.length, B = D.bc, m = B.vidx.length;
+  V = { start: new Int32Array(n + 1), clean: new Int32Array(n), flag: new Int32Array(n), low: new Int32Array(n),
+        reads: new Float64Array(n), pur: new Float32Array(n), text: null };
+  var j = 0;
+  for (var v = 0; v < n; v++) {
+    V.start[v] = j;
+    var p = [];
+    while (j < m && B.vidx[j] === v) {
+      V.reads[v] += B.n[j];
+      if (B.tier[j] === 1) V.low[v]++;
+      else { if (B.fl[j]) V.flag[v]++; else V.clean[v]++; if (B.pur[j] >= 0) p.push(B.pur[j]); }
+      j++;
+    }
+    p.sort(function (a, b) { return a - b; });
+    V.pur[v] = p.length ? (p.length % 2 ? p[(p.length - 1) / 2] : (p[p.length / 2 - 1] + p[p.length / 2]) / 2) / 1000 : -1;
+  }
+  V.start[n] = j;
+  bcIndex = new Map();
+  for (var k = 0; k < m; k++) bcIndex.set(B.bc[k], k);
+}
+function searchText(v) {
+  if (!V.text) V.text = new Array(D.lib.id.length);
+  if (V.text[v] == null) {
+    var t = D.lib.id[v] + "\t" + D.lib.seq[v];
+    for (var c = 0; c < D.lib.extra.length; c++) t += "\t" + D.lib.extra[c][v];
+    V.text[v] = t.toUpperCase();
+  }
+  return V.text[v];
+}
+
+/* ---------- QC ---------- */
+function funnelVal(metric) {
+  var r = D.funnel.rows.filter(function (x) { return x[0] === metric; })[0];
+  return r ? r[r.length - 1] : 0;
+}
+function renderQC() {
+  var n = D.lib.id.length, covered = 0, unseen = 0;
+  for (var v = 0; v < n; v++) { if (V.clean[v] > 0) covered++; if (V.start[v + 1] === V.start[v]) unseen++; }
+  var base = funnelVal("reads_basecalled"), lp = funnelVal("length_pass"), ok = funnelVal("status_ok");
+  var main = D.tiers.main || 0, cleanN = D.flag_counts[0][1];
+  $("subtitle").textContent = fmt(D.n_barcodes_total) + " corrected barcodes, " + fmt(n) + " library variants. Built " + D.generated + ".";
+  var k = [
+    [base ? fmt(base) : "n/a", "reads basecalled", base ? pct(ok, base) + " usable" : ""],
+    [fmt(main), "main tier barcodes", pct(cleanN, main) + " unflagged"],
+    [pct(n - unseen, n), "variants seen", fmt(n - unseen) + " of " + fmt(n) + " with at least one barcode"],
+    [fmt(unseen), "variants not seen", fmt(n - covered - unseen) + " more only flagged or low depth"],
+    [main ? fmt(D.median_reads_main) : "n/a", "median reads", "per main tier barcode"]
+  ];
+  $("kpis").innerHTML = k.map(function (x) { return '<div class="kpi"><b>' + x[0] + "</b><span>" + x[1] + "</span><small>" + x[2] + "</small></div>"; }).join("");
+
+  var bits = D.hist.bits.values, skew = bits.filter(function (f) { return f < 0.42 || f > 0.58; }).length;
+  var inc = funnelVal("status_incomplete_barcode"), noins = funnelVal("status_no_insert");
+  var checks = [];
+  if (lp) {
+    checks.push([inc / lp < 0.15, "Incomplete barcodes are " + pct(inc, lp) + " of reads that pass the length filter (want under 15 %). A high value means the reference graph does not match the plasmid."]);
+    checks.push([noins / lp < 0.10, "Insert not found in " + pct(noins, lp) + " of reads that pass the length filter (want under 10 %)."]);
+  }
+  if (main) {
+    checks.push([Math.abs(D.median_offset_main) < 1, "Median insert length offset is " + D.median_offset_main + " nt (want less than 1 nt away from 0). A constant positive offset means that the plasmid has bases between a flank and the variant that the graph lacks. A constant negative offset means that the library sequences hold bases that lie inside a flank: see the setting insert_prefix. Reads also lose more bases than they gain, so with long variants the median lies below 0 when the setup is right: section 7 of the notebook compares short and long variants."]);
+    checks.push([skew <= 3, "For " + skew + " of " + bits.length + " bits the share of main tier barcodes with the bit ON lies outside 0.42 to 0.58 (want 3 or fewer)."]);
+    checks.push([cleanN / main > 0.8, pct(cleanN, main) + " of main tier barcodes carry no flag (want over 80 %)."]);
+  } else checks.push([false, "No barcode reached the main tier, so the insert length offset, the bit usage and the share of unflagged barcodes were not checked."]);
+  checks.push([covered / n > 0.8, pct(covered, n) + " of the variants have an unflagged main tier barcode (want over 80 %); " + pct(n - unseen, n) + " were seen with at least one barcode."]);
+  $("checks").innerHTML = checks.map(function (c) { return '<li><span class="pill ' + (c[0] ? "pass" : "check") + '">' + (c[0] ? "✓ PASS" : "! CHECK") + "</span><span>" + c[1] + "</span></li>"; }).join("");
+
+  var F = D.funnel, loss = { too_short: 1, too_long: 1, status_no_alignment: 1, status_low_identity: 1, status_incomplete_barcode: 1, status_mixed_orientation: 1, status_no_insert: 1 };
+  var label = { reads_basecalled: "Basecalled", too_short: "Too short", too_long: "Too long", length_pass: "Pass length filter",
+    status_no_alignment: "No alignment", status_low_identity: "Low identity", status_incomplete_barcode: "Incomplete barcode",
+    status_mixed_orientation: "Mixed orientation", status_no_insert: "Barcode, no insert", status_ok: "Barcode and insert (usable)" };
+  if (F.rows.length) {
+    var h = "<thead><tr><th>Step</th>" + F.runs.map(function (r) { return '<th class="r">' + esc(r === "all_runs" ? "All" : r) + "</th>"; }).join("") + '<th class="r">Share</th><th></th></tr></thead><tbody>';
+    F.rows.forEach(function (r) {
+      var tot = r[r.length - 1];
+      h += "<tr><td>" + (loss[r[0]] ? "&nbsp;&nbsp;lost: " : "") + esc(label[r[0]] || r[0]) + "</td>" +
+        r.slice(1).map(function (x) { return '<td class="r">' + fmt(x) + "</td>"; }).join("") +
+        '<td class="r">' + pct(tot, base) + '</td><td class="barcell"><i class="' + (loss[r[0]] ? "loss" : "") + '" style="width:' + (base ? 100 * tot / base : 0) + '%"></i></td></tr>';
+    });
+    $("funnel").innerHTML = h + "</tbody>";
+  } else $("funnel").innerHTML = "<tbody><tr><td>No read funnel in qc_summary.tsv.</td></tr></tbody>";
+
+  var tierName = { main: "main (enough scored reads)", low_depth: "low_depth (too few scored reads)", no_variant: "no_variant (no insert or no library hit)" };
+  $("tiers").innerHTML = barTable(["main", "low_depth", "no_variant"].filter(function (t) { return D.tiers[t] != null; }).map(function (t) { return [tierName[t], D.tiers[t]]; }), D.n_barcodes_total);
+  $("flagsT").innerHTML = barTable(D.flag_counts, main);
+  $("corr").innerHTML = "<tbody>" + D.correction.map(function (r) { return "<tr><td>" + esc(r[0].replace(/_/g, " ")) + '</td><td class="r">' + fmt(r[1]) + "</td></tr>"; }).join("") + "</tbody>";
+
+  chart("c-bits", D.hist.bits, { ymax: Math.max(0.75, Math.max.apply(null, bits)), ref: 0.5, unit: "P(ON)", xlabel: "bit", mark: function (v) { return v < 0.42 || v > 0.58; }, dec: 3 });
+  chart("c-bpv", D.hist.bpv, { unit: "variants", xlabel: "barcodes per variant" });
+  chart("c-reads", D.hist.reads, { log: true, unit: "barcodes", xlabel: "reads", every: 2 });
+  chart("c-pur", D.hist.purity, { log: true, unit: "barcodes", xlabel: "purity", every: 4 });
+  chart("c-off", D.hist.offset, { log: true, unit: "barcodes", xlabel: "nt", every: 2 });
+
+  if (D.figures.length) {
+    $("figs").hidden = false;
+    $("figlist").innerHTML = D.figures.map(function (f) { return '<figure><img alt="' + esc(f.name) + '" src="' + f.src + '"><figcaption>' + esc(f.name) + "</figcaption></figure>"; }).join("");
+  }
+}
+function barTable(rows, total) {
+  return "<tbody>" + rows.map(function (r) {
+    return "<tr><td>" + esc(r[0]) + '</td><td class="r">' + fmt(r[1]) + '</td><td class="r">' + pct(r[1], total) + '</td><td class="barcell"><i style="width:' + (total ? 100 * r[1] / total : 0) + '%"></i></td></tr>';
+  }).join("") + "</tbody>";
+}
+
+/* ---------- bar chart: one series, one axis, hover tooltip ---------- */
+function chart(id, h, o) {
+  var W = 520, H = 210, L = 46, R = 8, T = 10, Bm = 38, pw = W - L - R, ph = H - T - Bm, n = h.values.length;
+  var max = o.ymax || Math.max.apply(null, h.values.concat([1]));
+  var ticks = [], y;
+  if (o.log) {
+    var top = Math.max(1, Math.ceil(Math.log10(max)));
+    y = function (v) { return v < 1 ? T + ph : T + ph - ph * (Math.log10(v) + 0.15) / (top + 0.15); };
+    for (var e = 0; e <= top; e += Math.max(1, Math.ceil(top / 4))) ticks.push(Math.pow(10, e));
+  } else {
+    var step = niceStep(max / 4); max = Math.ceil(max / step - 1e-9) * step;
+    y = function (v) { return T + ph - ph * v / max; };
+    for (var t = 0; t <= max + 1e-9; t += step) ticks.push(+t.toFixed(6));
+  }
+  var bw = pw / n, gap = Math.min(2, bw * 0.2), every = o.every || Math.ceil(n / 16), s = "";
+  ticks.forEach(function (t) {
+    s += '<line class="gridl" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(t) + '" y2="' + y(t) + '"/>' +
+      '<text x="' + (L - 6) + '" y="' + (y(t) + 3.5) + '" text-anchor="end">' + tickLabel(t) + "</text>";
+  });
+  h.values.forEach(function (v, i) {
+    var x = L + i * bw, yy = y(v), hh = Math.max(v > 0 ? 1 : 0, T + ph - yy);
+    s += '<g data-tip="' + esc((o.xlabel ? o.xlabel + " " : "") + h.labels[i] + ": " + (o.dec ? v.toFixed(o.dec) : fmt(v)) + " " + o.unit) + '">' +
+      '<rect class="hit" x="' + x + '" y="' + T + '" width="' + bw + '" height="' + ph + '"/>' +
+      '<rect class="b' + (o.mark && o.mark(v) ? " out" : "") + '" x="' + (x + gap / 2) + '" y="' + (T + ph - hh) + '" width="' + Math.max(1, bw - gap) + '" height="' + hh + '" rx="' + Math.min(2, bw / 4) + '"/></g>';
+    if (i % every === 0) s += '<text x="' + (x + bw / 2) + '" y="' + (T + ph + 14) + '" text-anchor="middle">' + esc(h.labels[i]) + "</text>";
+  });
+  if (o.ref != null) s += '<line class="ref" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(o.ref) + '" y2="' + y(o.ref) + '"/>';
+  s += '<line class="axis" x1="' + L + '" x2="' + (W - R) + '" y1="' + (T + ph) + '" y2="' + (T + ph) + '"/>';
+  s += '<text x="' + (L + pw / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(o.xlabel || "") + "</text>";
+  $(id).innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.xlabel + " histogram, " + o.unit) + '">' + s + "</svg>";
+}
+function niceStep(x) { var p = Math.pow(10, Math.floor(Math.log10(x || 1))), f = (x || 1) / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+function tickLabel(t) { return t >= 1e6 ? t / 1e6 + "M" : t >= 1e3 ? t / 1e3 + "k" : String(t); }
+document.addEventListener("mousemove", function (e) {
+  var g = e.target.closest ? e.target.closest("[data-tip]") : null, tip = $("tip");
+  if (!g) { tip.hidden = true; return; }
+  tip.textContent = g.getAttribute("data-tip"); tip.hidden = false;
+  var w = tip.offsetWidth;
+  tip.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, e.clientX + 12)) + "px";
+  tip.style.top = (e.clientY - 30) + "px";
+});
+
+/* ---------- variants table ---------- */
+function applyFilter() {
+  var n = D.lib.id.length, q = state.q.trim().toUpperCase(), rows = [];
+  for (var v = 0; v < n; v++) {
+    if (state.filt === "seen" && V.clean[v] + V.flag[v] + V.low[v] === 0) continue;
+    if (state.filt === "covered" && V.clean[v] === 0) continue;
+    if (state.filt === "dropout" && V.clean[v] > 0) continue;
+    if (state.filt === "none" && V.clean[v] + V.flag[v] + V.low[v] > 0) continue;
+    if (state.filt === "single" && V.clean[v] !== 1) continue;
+    if (state.filt === "flagged" && V.flag[v] === 0) continue;
+    if (q && D.lib.id[v].toUpperCase() !== q && searchText(v).indexOf(q) < 0) continue;
+    rows.push(v);
+  }
+  var k = state.sort, d = state.dir, key = {
+    idx: function (v) { return v; }, seq: function (v) { return D.lib.seq[v]; }, len: function (v) { return D.lib.seq[v].length; },
+    tot: function (v) { return V.clean[v] + V.flag[v] + V.low[v]; }, clean: function (v) { return V.clean[v]; }, flag: function (v) { return V.flag[v]; }, low: function (v) { return V.low[v]; },
+    reads: function (v) { return V.reads[v]; }, pur: function (v) { return V.pur[v]; } }[k];
+  rows.sort(function (a, b) { var x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : a - b) * d; });
+  if (q) { var exact = rows.filter(function (v) { return D.lib.id[v].toUpperCase() === q; }); if (exact.length) rows = exact.concat(rows.filter(function (v) { return D.lib.id[v].toUpperCase() !== q; })); }
+  state.rows = rows;
+}
+function renderTable() {
+  var rows = state.rows, pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  state.page = Math.min(state.page, pages - 1);
+  var a = state.page * PAGE, h = "";
+  rows.slice(a, a + PAGE).forEach(function (v) {
+    var s = D.lib.seq[v];
+    h += '<tr tabindex="0" data-v="' + v + '"' + (v === state.sel ? ' class="sel"' : "") + "><td>" + esc(D.lib.id[v]) + '</td><td class="mono seqcell" title="' + esc(s) + '">' + esc(s.length > SEQ_SHOW ? s.slice(0, SEQ_SHOW) + "…" : s) +
+      '</td><td class="r">' + s.length + '</td><td class="r' + (V.clean[v] + V.flag[v] + V.low[v] ? "" : " zero") + '">' + (V.clean[v] + V.flag[v] + V.low[v]) + '</td><td class="r">' + V.clean[v] + '</td><td class="r">' + (V.flag[v] || "") +
+      '</td><td class="r">' + (V.low[v] || "") + '</td><td class="r">' + fmt(V.reads[v]) + '</td><td class="r">' + (V.pur[v] < 0 ? "" : V.pur[v].toFixed(3)) + "</td></tr>";
+  });
+  document.querySelector("#vt tbody").innerHTML = h || '<tr><td colspan="9" class="msg">No variant matches.</td></tr>';
+  $("count").textContent = fmt(rows.length) + " of " + fmt(D.lib.id.length) + " variants";
+  $("pageinfo").textContent = rows.length ? "Rows " + fmt(a + 1) + " to " + fmt(Math.min(rows.length, a + PAGE)) : "";
+  $("prev").disabled = state.page === 0; $("next").disabled = state.page >= pages - 1;
+  document.querySelectorAll("#vt th.sort").forEach(function (th) {
+    if (th.dataset.k === state.sort) th.setAttribute("aria-sort", state.dir > 0 ? "ascending" : "descending"); else th.removeAttribute("aria-sort");
+  });
+}
+function refresh() { applyFilter(); renderTable(); }
+
+function bitString(x) { var s = x.toString(2); while (s.length < NB) s = "0" + s; return s; }
+function bitStrip(x) {
+  var s = bitString(x), stops = [], w = 100 / NB;
+  for (var i = 0; i < NB; i++) { var c = s[i] === "1" ? "var(--bit-on)" : "var(--bit-off)"; stops.push(c + " " + (i * w).toFixed(3) + "% " + ((i + 1) * w - 0.5).toFixed(3) + "%", "transparent " + ((i + 1) * w - 0.5).toFixed(3) + "% " + ((i + 1) * w).toFixed(3) + "%"); }
+  return '<span class="bits" style="background:linear-gradient(90deg,' + stops.join(",") + ')"></span>';
+}
+var FLAGHELP = {
+  low_purity: "3 or more scored reads, and a purity below the setting purity_flag (0.8 by default).",
+  possible_collision: "3 or more scored reads, of which at least 2 and at least the share collision_frac (0.25 by default) fit one other variant better than the call: two plasmids may share this barcode.",
+  tie: "Two variants fit the reads equally well.",
+  merge_tie: "A merge in the cluster of this barcode joined two barcodes one bit apart that had the same number of reads, so either of the two could be the true one. When both were merged into a barcode with more reads, that barcode carries the flag although its own bit string is not in doubt. The flag says nothing about the variant call.",
+  possible_off_library: "The reads are far from every variant: the insert may not be in the library."
+};
+function flagPills(mask) {
+  var h = "";
+  D.flags.forEach(function (f, i) { if (mask & (1 << i)) h += '<span class="pill flag" title="' + esc(FLAGHELP[f] || "") + '">' + f.replace(/_/g, " ") + "</span>"; });
+  return h;
+}
+function showVariant(v, scroll) {
+  state.sel = v;
+  var B = D.bc, a = V.start[v], b = V.start[v + 1], L = D.lib, h = "";
+  h += '<div class="dhead"><h2>Variant ' + esc(L.id[v]) + "</h2><span class=\"sub\">library row " + v + ", " + L.seq[v].length + " nt</span>" +
+    (b === a ? '<span class="pill bad">not seen: no barcode at all</span>' : V.clean[v] ? "" : '<span class="pill check">seen, but every barcode is flagged or low depth</span>') + "</div><div class=\"stack\">";
+  if (b > a && !V.clean[v]) h += '<p class="note" style="margin:0">This variant was found in the reads. It has no barcode that is both main tier and unflagged, so judge it by the columns below. With one or two scored reads purity says little: look at the distance and the flags. Some flags, like merge tie, do not put the variant call in doubt.</p>';
+  h += '<div><div class="cap">Library sequence</div><p class="seq">' + esc(L.seq[v]) + "</p></div>";
+  if (L.extra_cols.length) h += "<dl>" + L.extra_cols.map(function (c, i) { return "<dt>" + esc(c) + "</dt><dd>" + (esc(L.extra[i][v]) || "&nbsp;") + "</dd>"; }).join("") + "</dl>";
+  h += "<div><div class=\"cap\">" + (b - a) + (b - a === 1 ? " barcode: " : " barcodes: ") + V.clean[v] + " unflagged, " + V.flag[v] + " flagged, " + V.low[v] + " low depth. " + fmt(V.reads[v]) + " reads in total.</div>";
+  if (b > a) {
+    h += '<div class="scroll"><table><thead><tr><th>Barcode</th><th></th><th class="r">Reads</th><th class="r">Scored</th><th class="r">Purity</th><th class="r">Margin</th><th class="r">Distance</th><th class="r">Merged</th><th>Tier</th><th>Flags</th><th>Other variant in reads</th></tr></thead><tbody>';
+    for (var j = a; j < b; j++) {
+      var alt = B.alt[j] >= 0 ? '<a href="#variants" data-go="' + B.alt[j] + '">' + esc(L.id[B.alt[j]]) + "</a> (" + (B.altf[j] / 10).toFixed(1) + " %)" : "";
+      h += "<tr" + (j === state.hl ? ' class="hl"' : "") + "><td>" + bitStrip(B.bc[j]) + '</td><td class="mono">' + bitString(B.bc[j]) + '</td><td class="r">' + fmt(B.n[j]) + '</td><td class="r">' + fmt(B.ns[j]) +
+        '</td><td class="r">' + (B.pur[j] < 0 ? "" : (B.pur[j] / 1000).toFixed(3)) + '</td><td class="r">' + (B.mar[j] < 0 ? "" : (B.mar[j] / 100).toFixed(2)) + '</td><td class="r">' + (B.dist[j] < 0 ? "" : (B.dist[j] / 1000).toFixed(3)) +
+        '</td><td class="r">' + (B.raw[j] > 1 ? B.raw[j] : "") + '</td><td><span class="pill tier">' + (B.tier[j] ? "low depth" : "main") + '</span></td><td class="flagcell">' + flagPills(B.fl[j]) + "</td><td>" + alt + "</td></tr>";
+    }
+    h += '</tbody></table></div><div class="cap">Barcode: bit 0 first. A bit that is ON has the colour of the text, a bit that is OFF is faint. Margin: score gap to the second best variant (0.3 is about one read). Distance: median edit distance per read divided by the variant length. Merged: number of observed barcodes behind this one, itself included; empty when nothing was merged into it.</div>';
+    var seen = 0; for (var q = a; q < b; q++) seen |= B.fl[q];
+    if (seen) h += '<div class="cap">' + D.flags.filter(function (f, i) { return seen & (1 << i); }).map(function (f) { return "<b>" + f.replace(/_/g, " ") + "</b>: " + esc(FLAGHELP[f]); }).join(" ") + "</div>";
+  }
+  $("detail").innerHTML = h + "</div></div>";
+  document.querySelectorAll("#vt tbody tr").forEach(function (tr) { tr.classList.toggle("sel", +tr.dataset.v === v); });
+  if (scroll) $("detail").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function findBarcode(raw) {
+  var s = raw.replace(/[^01]/g, ""), msg = $("bcmsg");
+  state.hl = -1;
+  var old = document.querySelector("#detail tr.hl"); if (old) old.classList.remove("hl");
+  if (!raw.trim()) { msg.hidden = true; return; }
+  msg.hidden = false;
+  if (s.length !== NB) { msg.textContent = "A barcode has " + NB + " digits; this has " + s.length + "."; return; }
+  var x = parseInt(s, 2), j = bcIndex.get(x);
+  if (j != null) { state.hl = j; msg.textContent = "Found: variant " + D.lib.id[D.bc.vidx[j]] + ". Its row is highlighted below."; showVariant(D.bc.vidx[j], true); return; }
+  var near = [];
+  for (var i = 0; i < NB; i++) { var k = bcIndex.get(parseInt(s.slice(0, i) + (s.charAt(i) === "1" ? "0" : "1") + s.slice(i + 1), 2)); if (k != null) near.push(k); }
+  msg.innerHTML = "Not among the main and low depth barcodes." + (near.length ? " One bit away: " + near.map(function (k) { return '<a href="#variants" data-bc="' + bitString(D.bc.bc[k]) + '">' + bitString(D.bc.bc[k]) + "</a> (variant " + esc(D.lib.id[D.bc.vidx[k]]) + ")"; }).join(", ") + "." : " Nothing one bit away either.");
+}
+
+/* ---------- wiring ---------- */
+function showTab(name) {
+  if (name !== "variants") name = "qc";
+  ["qc", "variants"].forEach(function (t) { $("view-" + t).hidden = t !== name; $("tab-" + t).setAttribute("aria-selected", String(t === name)); });
+}
+function wire() {
+  document.querySelectorAll("nav button").forEach(function (b) { b.addEventListener("click", function () { location.hash = b.dataset.tab; showTab(b.dataset.tab); }); });
+  window.addEventListener("hashchange", function () { showTab(location.hash.slice(1)); });
+  var t; $("q").addEventListener("input", function (e) { clearTimeout(t); t = setTimeout(function () { state.q = e.target.value; state.page = 0; refresh(); }, 150); });
+  $("filt").addEventListener("change", function (e) { state.filt = e.target.value; state.page = 0; refresh(); });
+  $("bcq").addEventListener("input", function (e) { findBarcode(e.target.value); });
+  $("prev").addEventListener("click", function () { state.page--; renderTable(); });
+  $("next").addEventListener("click", function () { state.page++; renderTable(); });
+  document.querySelectorAll("#vt th.sort").forEach(function (th) { th.addEventListener("click", function () {
+    if (state.sort === th.dataset.k) state.dir = -state.dir; else { state.sort = th.dataset.k; state.dir = (th.dataset.k === "idx" || th.dataset.k === "seq") ? 1 : -1; }
+    state.page = 0; refresh(); }); });
+  var tb = document.querySelector("#vt tbody");
+  tb.addEventListener("click", function (e) { var tr = e.target.closest("tr[data-v]"); if (tr) { state.hl = -1; showVariant(+tr.dataset.v, true); } });
+  tb.addEventListener("keydown", function (e) { if (e.key === "Enter") { var tr = e.target.closest("tr[data-v]"); if (tr) { state.hl = -1; showVariant(+tr.dataset.v, true); } } });
+  document.addEventListener("click", function (e) {
+    var go = e.target.closest ? e.target.closest("[data-go]") : null, bc = e.target.closest ? e.target.closest("[data-bc]") : null;
+    if (go) { e.preventDefault(); state.hl = -1; showVariant(+go.dataset.go, true); }
+    if (bc) { e.preventDefault(); $("bcq").value = bc.dataset.bc; findBarcode(bc.dataset.bc); }
+  });
+}
+
+Promise.resolve().then(load).then(function (d) {
+  D = d; NB = D.n_bits; $("bcq").placeholder = NB + " digits of 0 and 1"; aggregate(); renderQC(); wire(); refresh();
+  var first = state.rows.filter(function (v) { return V.clean[v] > 0; })[0];
+  if (first != null) showVariant(first, false);
+  showTab(location.hash.slice(1));
+}).catch(function (err) { $("subtitle").textContent = "Could not load the run data. " + err.message; });
+})();
+</script>

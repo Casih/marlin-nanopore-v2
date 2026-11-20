@@ -45,12 +45,6 @@ dask-worker-space
 
 ## Windows
 
-# Windows thumbnail cache files
-Thumbs.db
-Thumbs.db:encryptable
-ehthumbs.db
-ehthumbs_vista.db
-
 # Dump file
 *.stackdump
 
@@ -251,3 +245,14 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# marlin-nanopore v2: files written by the test, a run, the viewer and the notebook.
+# The example library and the viewer template are kept.
+!examples/example_library_design.csv
+test_sim/
+logs_slurm/
+notebook/QC_outputs/
+*.gaf
+ref.clean.gfa
+*.html
+!viewer/viewer_template.html

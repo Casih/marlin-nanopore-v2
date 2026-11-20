@@ -1,0 +1,96 @@
+# ---------------------------------------------------------------------------------------------
+# Settings of the barcode to variant mapping pipeline (v2). Edit every /path/to/... entry. Then
+# check the settings that depend on your plasmid, your library and your cluster: the read length
+# window, insert_min and insert_max, insert_revcomp and insert_prefix, and dorado.partition. The
+# other values can stay as they are for a first run.
+#
+# Snakemake reads this file when it is started without --configfile. A config with a 'runs'
+# entry that is passed with --configfile replaces this file (the two are not merged), so it
+# must hold every setting.
+# ---------------------------------------------------------------------------------------------
+
+out_dir: /path/to/out            # output folder: the intermediate and final files of the run go below it
+gfa: /path/to/ref.gfa            # reference graph of the plasmid
+library: /path/to/library.csv    # one row per variant: column 'sequence' (DNA), optional 'variant_id'
+
+# One entry per flow cell. Give pod5_dir (basecall with dorado) or fastq_dir (reuse existing
+# basecalls; every *.fastq, *.fastq.gz, *.fq and *.fq.gz file inside becomes one chunk). If both
+# are given, fastq_dir wins. Files are found recursively, so pointing at the run folder is fine.
+# On a cluster every job lists the files again and numbers them in sorted order, so do not add
+# or remove files in these folders while the pipeline runs. out_dir must lie outside every
+# fastq_dir, because the pipeline writes FASTQ files below out_dir.
+runs:
+  run1:
+    pod5_dir: /path/to/run1/pod5
+  run2:
+    pod5_dir: /path/to/run2/pod5
+
+pod5_chunk_size: 10          # pod5 files per basecalling job
+
+# dorado is used only for runs that give pod5_dir. When every run gives fastq_dir, this block
+# and pod5_chunk_size can be left out.
+dorado:
+  bin: /path/to/dorado/bin/dorado
+  # full path to a downloaded model directory (see README: 'dorado download')
+  model: /path/to/dorado_models/dna_r10.4.1_e8.2_400bps_sup@v5.2.0
+  extra_args: "--device cuda:all"   # more arguments for 'dorado basecaller'
+  pre_cmd: ""                # shell command run before dorado, e.g. "module load gcc"
+  copy_pod5: false           # true = copy the pod5 files into $TMPDIR instead of linking them there
+  partition: gpu_quad        # Slurm partition of the basecalling jobs
+  time_min: 720              # Slurm time limit per basecalling job (minutes)
+  slurm_gpu: "--gres=gpu:1"  # e.g. "--gres=gpu:a100:1" to ask for a specific GPU type
+
+# ---- read filtering: the length window of one intact linearised plasmid. Adjust it to your
+# plasmid (the example ref.gfa is 4,683 nt without the variant, so an intact molecule with a
+# variant of more than 317 nt exceeds the default window).
+min_readlength: 4400         # shorter reads are counted as too_short and not used
+max_readlength: 5000         # longer reads are counted as too_long and not used
+
+# ---- GraphAligner (aligns the reads to the graph; the path of a read gives its barcode)
+graphaligner:
+  preset: vg                 # parameter preset, GraphAligner -x
+  extra_args: "--precise-clipping 0.75"   # more GraphAligner arguments
+  threads: 4                 # threads per alignment job
+min_identity: 0.70           # reads whose best alignment is below this identity get status low_identity.
+                             # GraphAligner already clips its alignments at the identity given with
+                             # --precise-clipping (0.75 above), so this limit acts only when it is set
+                             # higher than that one
+
+# ---- insert extraction and library search per read
+flank_len: 40                # nt at the end of SPACER2 and at the start of SPACER3 used to find the insert
+max_flank_err: 0.25          # max edit distance per flank, as a fraction of flank_len
+insert_min: 15               # shortest insert accepted (nt); set it a few bases below the shortest variant
+insert_max: 400              # longest insert accepted (nt); set it a few percent above the longest variant.
+                             # The lengths of the variants are counted without insert_prefix
+per_read_top_k: 5            # library hits kept per read; raise it and max_union_candidates when many
+                             # variants lie one edit from each other (see README: 'Known limitations')
+max_candidates: 300          # k-mer candidates aligned per read
+# The next two keys say how the library CSV is oriented relative to ref.gfa.
+# scripts/diagnose_inserts.py compares both orientations on the reads table of one chunk, before
+# the full run (see README: 'Orientation of the library').
+insert_revcomp: false        # true = the library CSV is written on the strand opposite to ref.gfa
+insert_prefix: ""            # bases that open every library sequence but lie inside a flank of the
+                             # graph, written as in the library: with insert_revcomp true SPACER3
+                             # starts with their reverse complement, with false SPACER2 ends with
+                             # them. They are put back in front of the insert. "" = none
+
+# ---- barcode error correction
+merge_ratio: 2               # a barcode absorbs a neighbour one bit away when
+                             # count(barcode) >= merge_ratio * count(neighbour) - 1
+require_variant_match: true  # block a merge when the quick variant call of the neighbour (the most
+                             # common best hit of its reads) disagrees with that of the most abundant
+                             # barcode of the cluster. A merge is not blocked when one of the two has
+                             # no quick variant call
+variant_merge_tolerance: 3   # two quick variant calls within this many edits of each other agree
+
+# ---- scoring of all reads of a barcode together, and flags
+n_shards: 20                 # the barcodes are split into this many scoring jobs
+max_union_candidates: 20     # at most this many candidate variants are scored per barcode (1 or more).
+                             # With 1 nothing is compared: no runner up, a purity of 1, and no flag
+                             # low_purity, possible_collision or tie
+min_reads: 3                 # barcodes with fewer scored reads are reported as tier 'low_depth'
+purity_flag: 0.8             # flag (not filter) barcodes with 3 or more scored reads and a purity below this
+collision_frac: 0.25         # flag when at least 2 reads, and at least this fraction of the scored reads,
+                             # are closer to one other variant than to the call
+offlib_flag: 0.15            # flag when the median distance of the reads to the call, divided by the
+                             # variant length, exceeds this

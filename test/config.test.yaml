@@ -1,0 +1,24 @@
+# Algorithm settings of the test: the values of config.yaml, except graphaligner.threads and n_shards.
+# test/run_test.sh adds out_dir, gfa, library, runs, insert_revcomp and insert_prefix for each pass.
+min_readlength: 4400
+max_readlength: 5000
+graphaligner:
+  preset: vg
+  extra_args: "--precise-clipping 0.75"
+  threads: 2
+min_identity: 0.70
+flank_len: 40
+max_flank_err: 0.25
+insert_min: 15
+insert_max: 400
+per_read_top_k: 5
+max_candidates: 300
+merge_ratio: 2
+require_variant_match: true
+variant_merge_tolerance: 3
+n_shards: 4
+max_union_candidates: 20
+min_reads: 3
+purity_flag: 0.8
+collision_frac: 0.25
+offlib_flag: 0.15

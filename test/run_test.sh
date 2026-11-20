@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Test of the whole pipeline on simulated reads. It needs neither a GPU nor dorado. Run it from the
+# repository folder:
+#   bash test/run_test.sh
+# First the script checks fix_gfa.py: a copy of the graph with CRLF line endings, blanks between the
+# fields and sequences in lower case must give the same normalised graph, and a graph without
+# UPSTREAM must be refused. The files of this check are in test_sim/graph_check/.
+# Then test/check_rules.py checks the merge rules, the tiers and the flags on barcodes and reads
+# written by hand.
+# Pass 1 uses the example library and the ref.gfa of the repository, with the library written on
+# the strand of the graph. Pass 2 makes a small library that is written on the opposite strand and
+# whose first bases lie inside the SPACER3 flank. Each pass simulates reads, runs the pipeline and
+# compares the final tables with the truth. The script stops at the first step that fails.
+# Pass 1 writes to test_sim/ (pipeline output in test_sim/out, viewer at test_sim/viewer.html),
+# pass 2 to test_sim/opposite/, test/check_rules.py to test_sim/rules/.
+# Environment variables: SIM (folder to write to), LIB (library of pass 1), GFA (graph; it needs the
+# layout of ref.gfa: 30 bits and SPACER1 after bit 14), CORES (default 4).
+set -euo pipefail
+SIM=${SIM:-test_sim}
+LIB=${LIB:-examples/example_library_design.csv}
+GFA=${GFA:-ref.gfa}
+# a trailing slash or a leading ./ would make Snakemake warn about every path of every job
+SIM=${SIM%/}; SIM=${SIM#./}; LIB=${LIB#./}; GFA=${GFA#./}
+if [ ! -f Snakefile ] || [ ! -f test/simulate_reads.py ]; then
+    echo "run this script from the repository folder: bash test/run_test.sh" >&2
+    exit 1
+fi
+for f in "$GFA" "$LIB"; do
+    [ -f "$f" ] || { echo "file not found: $f" >&2; exit 1; }
+done
+
+# run_pipeline <folder> <library> <insert_revcomp> <insert_prefix>
+# Joins test/config.test.yaml and the settings of one pass into <folder>/config.yaml, runs the
+# pipeline on the reads in <folder>/fastq, compares the final tables with <folder>/truth.tsv, with
+# min_reads and with the library, and runs scripts/neighbour_pairs.py on the map.
+run_pipeline() {
+    {
+        cat test/config.test.yaml
+        cat <<EOF
+out_dir: "$1/out"
+gfa: "$GFA"
+library: "$2"
+runs:
+  run1: {fastq_dir: "$1/fastq/run1"}
+  run2: {fastq_dir: "$1/fastq/run2"}
+  run3: {fastq_dir: "$1/fastq/run3"}
+insert_revcomp: $3
+insert_prefix: "$4"
+EOF
+    } > "$1/config.yaml"
+    # --forceall: every step runs, also when outputs of an earlier test are still in the folder
+    snakemake --forceall --cores "${CORES:-4}" --configfile "$1/config.yaml" -q
+    awk -F'\t' '$1 == "reads_basecalled" {n = $NF}
+        $1 == "length_pass" && 10 * $NF < 9 * n {
+            print "WARNING: only " $NF " of the " n " simulated reads pass the length filter."
+            print "The molecules do not fit the read length window of test/config.test.yaml."
+        }' "$1/out/final/qc_summary.tsv"
+    python test/evaluate.py "$1/truth.tsv" "$1/out/final/barcode_variant_map.tsv" "$1/config.yaml"
+    # scripts/neighbour_pairs.py must run on the map without an error
+    python scripts/neighbour_pairs.py "$1/out/final/barcode_variant_map.tsv" > /dev/null
+}
+
+echo "=== Graph check ==="
+CHK=$SIM/graph_check
+mkdir -p "$CHK"
+python scripts/fix_gfa.py "$GFA" "$CHK/clean.gfa"
+# the same graph with CRLF line endings, blanks between the fields and sequences in lower case
+awk 'BEGIN { OFS = "  "; ORS = "\r\n" } $1 == "S" { $3 = tolower($3) } { $1 = $1; print }' "$GFA" \
+    > "$CHK/other_layout.gfa"
+python scripts/fix_gfa.py "$CHK/other_layout.gfa" "$CHK/other_layout.clean.gfa"
+cmp "$CHK/clean.gfa" "$CHK/other_layout.clean.gfa"
+# the same graph with another name for UPSTREAM: fix_gfa.py must stop and name the missing segment
+sed 's/UPSTREAM/BACKBONE/' "$GFA" > "$CHK/no_upstream.gfa"
+if python scripts/fix_gfa.py "$CHK/no_upstream.gfa" "$CHK/no_upstream.clean.gfa" 2> "$CHK/no_upstream.err" \
+        || ! grep -q "missing segment UPSTREAM" "$CHK/no_upstream.err"; then
+    echo "Graph check failed: fix_gfa.py must stop with 'missing segment UPSTREAM' for $CHK/no_upstream.gfa"
+    exit 1
+fi
+echo "Graph check passed."
+
+echo
+echo "=== Merge rules, tiers and flags on barcodes written by hand ==="
+python test/check_rules.py "$SIM/rules"
+
+echo
+echo "=== Pass 1 of 2: library written on the strand of the graph ==="
+# 1500 barcodes, 8 reads each on average, seed 11, 5 % of the reads with one wrong bit,
+# 8 % of the variants without any barcode
+# test/hard_variants.txt, if it exists, lists the hard variants of the library of pass 1
+HARD=-
+if [ -f test/hard_variants.txt ]; then HARD=test/hard_variants.txt; fi
+python test/simulate_reads.py "$GFA" "$LIB" "$SIM" 1500 8 11 0.05 0.08 0 - "$HARD"
+run_pipeline "$SIM" "$LIB" false ""
+python viewer/build_viewer.py --final "$SIM/out/final" --library "$LIB" \
+    --title "Example run (simulated)" -o "$SIM/viewer.html"
+
+echo
+echo "=== Pass 2 of 2: library written on the opposite strand, first bases inside the SPACER3 flank ==="
+# insert_prefix of this pass: the reverse complement of the first 3 bases of SPACER3
+PREFIX=$(python -c '
+import sys
+sys.path.insert(0, "scripts")
+from common import load_gfa_segments, revcomp
+print(revcomp(load_gfa_segments(sys.argv[1])["SPACER3"][:3]))
+' "$GFA")
+echo "insert_prefix taken from $GFA: $PREFIX"
+OPP=$SIM/opposite
+mkdir -p "$OPP"
+# 150 variants that all start with the prefix, seed 2, 20 of them near duplicates
+python test/make_example_library.py "$OPP/library.csv" 150 2 20 "$PREFIX"
+# 300 barcodes, 8 reads each on average, seed 12, wrong bits and missing variants as in pass 1
+python test/simulate_reads.py "$GFA" "$OPP/library.csv" "$OPP" 300 8 12 0.05 0.08 1 "$PREFIX"
+run_pipeline "$OPP" "$OPP/library.csv" true "$PREFIX"
+
+echo
+echo "Both passes passed. Pass 1: $SIM/out/final and $SIM/viewer.html. Pass 2: $OPP/out/final."

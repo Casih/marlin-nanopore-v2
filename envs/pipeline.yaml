@@ -1,0 +1,14 @@
+name: nanopore
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.11
+  - snakemake>=9
+  - snakemake-executor-plugin-cluster-generic
+  - graphaligner>=1.0.20
+  - python-edlib
+  - pandas
+  - numpy
+  - matplotlib
+  - pyyaml

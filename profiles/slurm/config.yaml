@@ -1,4 +1,16 @@
-jobs: 1000
-latency-wait: 60
-rerun-incomplete: True
-cluster: "sbatch -p {resources.partition} -n {resources.ntasks} -t {resources.time} --mem={resources.mem} -c {resources.cpus} -o logs/cluster/{rule}_{wildcards} -e logs/cluster/{rule}_{wildcards} {resources.optflags}"
+# Snakemake profile for Slurm (Snakemake 9 or newer with the cluster-generic executor plugin).
+# The sbatch call takes partition, time_min (minutes), mem_mb, cpus and optflags from the
+# resources of each rule in the Snakefile.
+# usage: snakemake --profile profiles/slurm
+executor: cluster-generic
+cluster-generic-submit-cmd: >-
+  sbatch --parsable -p {resources.partition} -t {resources.time_min} --mem={resources.mem_mb}
+  -c {resources.cpus} {resources.optflags} -J smk_{rule} -o logs_slurm/{rule}_%j.out
+cluster-generic-status-cmd: status.py  # Snakemake finds it in the folder of this file
+cluster-generic-cancel-cmd: scancel
+max-status-checks-per-second: 1
+jobs: 100
+latency-wait: 120
+retries: 1
+rerun-incomplete: true
+printshellcmds: true
