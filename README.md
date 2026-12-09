@@ -73,33 +73,6 @@ describes the code at the tag `v1.0`.
 | Dependencies | `environment.yml` lists 19 packages, among them GraphAligner, medaka, minimap2, samtools, vg, dask and biopython; the Snakefile also calls `guppy_basecaller` | `envs/pipeline.yaml` lists 9: Python, Snakemake and its executor plugin, GraphAligner, edlib, pandas, numpy, matplotlib and pyyaml; dorado is installed separately |
 | QC notebook | starts a dask cluster of 40 Slurm workers to compute the nearest Hamming distance of every barcode and to process the consensus table | needs no cluster; adds checks for restriction sites at the segment junctions of the graph and in the library |
 
-### File by file
-
-No v2 script reuses a v1 file name, because the steps themselves changed. This is how the files
-at the tag `v1.0` map onto the new ones.
-
-| v1 | v2 | change |
-|---|---|---|
-| `lDE26_Sequencing.smk`, `lDE26_Sequencing_Test.smk` | `Snakefile` | one file; the two v1 files differ only in the config they load |
-| `configs/lDE26_Sequencing_config.yaml`, `configs/lDE26_Sequencing_testconfig.yaml` | `config.yaml`, `test/config.test.yaml` | new keys, see [Configure](#2-configure) |
-| `environment.yml` | `envs/pipeline.yaml` | smaller environment |
-| `profiles/slurm/config.yaml` | `profiles/slurm/config.yaml`, `profiles/slurm/status.py` | syntax of the executor plugin; job status script added |
-| `reference_sequences/lDE26.gfa` | `ref.gfa` | example graph with the variant between `SPACER2` and `SPACER3`; the v1 graph ends at `SPACER2` |
-| `command.txt` | [Run](#4-run) in this file | the commands that start a run |
-| `scripts/group_fast5.py` | chunk discovery inside `Snakefile` | pod5 files are grouped when the workflow is parsed |
-| `scripts/regroup_reads.py` | `scripts/filter_reads.py` | length filter per chunk; also records a histogram of read lengths |
-| `scripts/get_barcodes.py` | `scripts/parse_reads.py` | barcode call, plus insert extraction and library search |
-| `scripts/set_barcode_threshold.py` | `scripts/correct_barcodes.py` | error correction replaces the depth threshold |
-| `scripts/group_barcodes.py`, `scripts/aggregate_cigars.py`, `scripts/gather_data.py`, `scripts/merge_outputs.py`, and the medaka and minimap2 rule of the Snakefile | `scripts/score_shard.py`, `scripts/report.py` | scoring all reads of a barcode against the library replaces consensus building |
-| `Barcode_QC_and_Export.ipynb`, `QC_outputs/closest_match.npy` | `notebook/nanopore_QC_v2.ipynb` | rewritten; the files the notebook writes are not committed |
-| none | `scripts/common.py`, `scripts/fix_gfa.py` | shared helpers; graph check |
-| none | `scripts/make_gfa.py`, `examples/example_plasmid.fasta` | writes the reference graph of a plasmid from a FASTA file; the example plasmid in that format |
-| none | `scripts/bit_usage.py`, `scripts/diagnose_inserts.py`, `scripts/diagnose_collisions.py`, `scripts/neighbour_leakage.py`, `scripts/neighbour_pairs.py` | diagnostics run by hand |
-| none | `test/`, `examples/example_library_design.csv` | simulated reads with a truth table, and an example library of random DNA to run them on |
-| none | `viewer/`, `examples/example_viewer.html` | HTML viewer for a finished run, in one file; the viewer of the simulated run of the test |
-
-To see the change as a git diff: `git diff v1.0 HEAD --stat`.
-
 ---------------------------------------------------------------------------------------------
 
 ## 1. Install (once)
